@@ -1,0 +1,50 @@
+spring:
+  application:
+    name: kurir
+  datasource:
+    url: jdbc:h2:file:./data/kurir;AUTO_SERVER=TRUE
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  # kurir reads raw request bodies itself, so nothing may parse them first.
+  servlet:
+    multipart:
+      enabled: false
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
+    async:
+      request-timeout: -1
+
+server:
+  port: 8080
+
+kurir:
+  # Token for the admin API (Authorization: Bearer <token>). Leave empty and
+  # kurir makes one at startup and prints it to the log.
+  admin-token: ${KURIR_ADMIN_TOKEN:}
+  # Bodies past this size are cut and the request is marked as truncated.
+  max-body-size: ${KURIR_MAX_BODY_SIZE:1MB}
+  # Captured requests older than this are deleted, whatever the inbox limit.
+  retention: ${KURIR_RETENTION:168h}
+  forward:
+    attempts: 3
+    backoff: 2s
+    timeout: 10s
+---
+spring:
+  config:
+    activate:
+      on-profile: postgres
+  datasource:
+    url: ${KURIR_DB_URL:jdbc:postgresql://localhost:5432/kurir}
+    username: ${KURIR_DB_USER:kurir}
+    password: ${KURIR_DB_PASSWORD:kurir}
+  flyway:
+    locations: classpath:db/migration-postgres
