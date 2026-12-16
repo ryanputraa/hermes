@@ -3,11 +3,14 @@ package io.github.ryanputraa.kurir.web;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
-/** Sends the Vue app's routes to index.html so a reload on an inbox page works. */
+/**
+ * Sends the web app's own routes to index.html, so a reload or a shared link on any page works. Keep the list in
+ * step with frontend/src/router.ts.
+ */
 @Controller
 public class SpaController {
 
-    @GetMapping({"/i/{id}", "/i/{id}/**"})
+    @GetMapping({"/new", "/i/{id:\\d+}", "/i/{id:\\d+}/settings", "/i/{id:\\d+}/{requestId:\\d+}"})
     public String app() {
         return "forward:/index.html";
     }

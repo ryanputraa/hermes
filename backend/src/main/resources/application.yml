@@ -15,6 +15,12 @@ spring:
   servlet:
     multipart:
       enabled: false
+  web:
+    resources:
+      cache:
+        # index.html and the favicon are checked on every load, so a new version shows up at once.
+        cachecontrol:
+          no-cache: true
   mvc:
     formcontent:
       filter:

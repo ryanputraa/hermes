@@ -2,6 +2,10 @@
 backend/.gradle/
 backend/build/
 backend/data/
+# Frontend (npm run build writes into the backend's static folder)
+frontend/node_modules/
+frontend/dist/
+backend/src/main/resources/static/
 # Editors
 .idea/
 .vscode/
