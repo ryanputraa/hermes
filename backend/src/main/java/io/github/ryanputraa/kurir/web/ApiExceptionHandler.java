@@ -1,5 +1,6 @@
 package io.github.ryanputraa.kurir.web;
 
+import io.github.ryanputraa.kurir.capture.RejectedCaptureException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -16,6 +17,13 @@ public class ApiExceptionHandler {
     @ExceptionHandler(NotFoundException.class)
     ResponseEntity<Map<String, Object>> notFound(NotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("error", e.getMessage()));
+    }
+
+    @ExceptionHandler(RejectedCaptureException.class)
+    ResponseEntity<Map<String, Object>> rejected(RejectedCaptureException e) {
+        return ResponseEntity.status(e.status())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("error", e.getMessage()));
     }

@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -48,8 +49,29 @@ public class CaptureService {
         this.clock = clock;
     }
 
+    // Column sizes from the schema. Tomcat's 8 KB header limit keeps real requests well inside them, but a raised
+    // server.max-http-request-header-size or an odd sender shouldn't turn into a database error.
+    static final int MAX_METHOD = 16;
+    static final int MAX_PATH = 2048;
+    static final int MAX_QUERY = 8192;
+    static final int MAX_HEADERS_JSON = 65536;
+    static final int MAX_CONTENT_TYPE = 300;
+    static final int MAX_REMOTE_ADDR = 100;
+
     public Captured capture(String slug, String path, HttpServletRequest http) throws IOException {
         Inbox inbox = inboxes.findBySlug(slug).orElseThrow(() -> new NotFoundException("no inbox called " + slug));
+
+        String method = http.getMethod();
+        if (method.length() > MAX_METHOD) {
+            throw new RejectedCaptureException(HttpStatus.NOT_IMPLEMENTED, "method names are limited to " + MAX_METHOD + " characters");
+        }
+        if (path.length() > MAX_PATH) {
+            throw new RejectedCaptureException(HttpStatus.URI_TOO_LONG, "the path after the inbox is limited to " + MAX_PATH + " characters");
+        }
+        String query = http.getQueryString();
+        if (query != null && query.length() > MAX_QUERY) {
+            throw new RejectedCaptureException(HttpStatus.URI_TOO_LONG, "the query string is limited to " + MAX_QUERY + " characters");
+        }
 
         long limit = properties.maxBodySize().toBytes();
         ByteArrayOutputStream body = new ByteArrayOutputStream();
@@ -62,18 +84,24 @@ public class CaptureService {
                 headers.add(new Header(name, value));
             }
         }
+        String headerJson = HeaderCodec.write(headers);
+        if (headerJson.length() > MAX_HEADERS_JSON) {
+            throw new RejectedCaptureException(
+                    HttpStatus.REQUEST_HEADER_FIELDS_TOO_LARGE, "the headers are too large to store");
+        }
 
         CapturedRequest request = new CapturedRequest(
                 inbox,
-                http.getMethod(),
+                method,
                 path,
-                http.getQueryString(),
-                HeaderCodec.write(headers),
-                http.getContentType(),
+                query,
+                headerJson,
+                // Only for display; the full value is still in the headers.
+                cut(http.getContentType(), MAX_CONTENT_TYPE),
                 bytes,
                 size,
                 size > bytes.length,
-                http.getRemoteAddr(),
+                cut(http.getRemoteAddr(), MAX_REMOTE_ADDR),
                 clock.instant());
 
         // A cut body can't match its signature, so say that rather than calling it forged.
@@ -97,6 +125,10 @@ public class CaptureService {
             forwarding.forwardLater(saved.getId(), Targets.join(forwardUrl, path, saved.getQuery()));
         }
         return new Captured(inbox, saved);
+    }
+
+    private static String cut(String s, int max) {
+        return s == null || s.length() <= max ? s : s.substring(0, max);
     }
 
     /** Keeps only the newest {@code maxRequests} requests of the inbox. */

@@ -197,4 +197,37 @@ class CaptureIT extends IntegrationTest {
         mvc.perform(admin(delete("/api/requests/" + id))).andExpect(status().isNoContent());
         mvc.perform(admin(get("/api/requests/" + id))).andExpect(status().isNotFound());
     }
+
+    @Test
+    void oversizedPartsAreRefusedWithAClearStatusInsteadOfAServerError() throws Exception {
+        createInbox("{\"name\":\"A\",\"slug\":\"limits\"}");
+        mvc.perform(post("/h/limits/" + "a".repeat(2100)).content("x"))
+                .andExpect(status().isUriTooLong())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("path")));
+        mvc.perform(post("/h/limits?q=" + "b".repeat(8200)).content("x")).andExpect(status().isUriTooLong());
+        mvc.perform(request(HttpMethod.valueOf("VERYLONGMETHODNAMEXX"), "/h/limits")).andExpect(status().isNotImplemented());
+        var many = post("/h/limits").content("x");
+        for (int i = 0; i < 70; i++) many.header("X-Filler-" + i, "v".repeat(1000));
+        mvc.perform(many).andExpect(status().isRequestHeaderFieldsTooLarge());
+        assertThat(requests.count()).isZero();
+    }
+
+    @Test
+    void aLongContentTypeIsStoredCutButKeptWholeInTheHeaders() throws Exception {
+        createInbox("{\"name\":\"A\",\"slug\":\"long-type\"}");
+        String type = "text/plain; x=" + "a".repeat(400);
+        mvc.perform(post("/h/long-type").header("Content-Type", type).content("x")).andExpect(status().isOk());
+        JsonNode d = detail(latestId());
+        assertThat(d.get("contentType").asText()).hasSize(300);
+        assertThat(d.get("headers").toString()).contains(type);
+    }
+
+    @Test
+    void subPathIsCutAfterTheSlugEvenWhenTheSlugIsSpelledOddly() throws Exception {
+        createInbox("{\"name\":\"A\",\"slug\":\"odd-slug\"}");
+        mvc.perform(post(java.net.URI.create("/h/odd-slug;v=1/a%20b/c")).content("x")).andExpect(status().isOk());
+        assertThat(detail(latestId()).get("path").asText()).isEqualTo("/a%20b/c");
+        mvc.perform(post("/h/odd-slug;v=1").content("x")).andExpect(status().isOk());
+        assertThat(detail(latestId()).get("path").asText()).isEmpty();
+    }
 }

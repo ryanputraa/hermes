@@ -22,15 +22,22 @@ public class CaptureController {
 
     @RequestMapping({"/h/{slug}", "/h/{slug}/**"})
     public ResponseEntity<byte[]> capture(@PathVariable String slug, HttpServletRequest request) throws IOException {
-        String prefix = request.getContextPath() + "/h/" + slug;
-        String uri = request.getRequestURI();
-        String path = uri.length() > prefix.length() ? uri.substring(prefix.length()) : "";
-
-        CaptureService.Captured captured = service.capture(slug, path, request);
+        CaptureService.Captured captured = service.capture(slug, subPath(request), request);
         Inbox inbox = captured.inbox();
         return ResponseEntity.status(inbox.getResponseStatus())
                 .header(HttpHeaders.CONTENT_TYPE, inbox.getResponseContentType())
                 .header("X-Kurir-Request-Id", String.valueOf(captured.request().getId()))
                 .body(inbox.getResponseBody().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * What came after the slug, as the sender wrote it (still percent-encoded), so forwarding passes it on unchanged.
+     * Cut from the raw URI by position rather than by the decoded slug, which may be spelled differently there.
+     */
+    static String subPath(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        int start = request.getContextPath().length() + "/h/".length();
+        int slash = uri.indexOf('/', start);
+        return slash < 0 ? "" : uri.substring(slash);
     }
 }
