@@ -1,5 +1,6 @@
 plugins {
     java
+    jacoco
     id("org.springframework.boot") version "3.5.16"
     id("io.spring.dependency-management") version "1.1.7"
 }
@@ -29,6 +30,32 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+tasks.withType<JavaCompile> {
+    options.compilerArgs.addAll(listOf("-Xlint:all,-serial,-processing", "-Werror"))
+}
+
+tasks.jar {
+    // Only the runnable Spring Boot jar is useful; skip the plain one.
+    enabled = false
+}
+
 tasks.withType<Test> {
     useJUnitPlatform()
+    // Run the same tests against Postgres instead of in-memory H2:
+    //   ./gradlew test -PtestDbUrl=jdbc:postgresql://localhost:5432/kurir_test -PtestDbUser=kurir -PtestDbPassword=kurir
+    // The tests delete everything in that database, so point it at a throwaway one.
+    providers.gradleProperty("testDbUrl").orNull?.let { url ->
+        systemProperty("spring.profiles.active", "postgres")
+        systemProperty("spring.datasource.url", url)
+        systemProperty("spring.datasource.username", providers.gradleProperty("testDbUser").getOrElse("kurir"))
+        systemProperty("spring.datasource.password", providers.gradleProperty("testDbPassword").getOrElse("kurir"))
+    }
+    finalizedBy(tasks.jacocoTestReport)
+}
+
+tasks.jacocoTestReport {
+    reports {
+        xml.required = true
+        html.required = true
+    }
 }
