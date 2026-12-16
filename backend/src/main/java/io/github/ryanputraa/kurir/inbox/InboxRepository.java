@@ -10,5 +10,5 @@ public interface InboxRepository extends JpaRepository<Inbox, Long> {
 
     boolean existsBySlug(String slug);
 
-    List<Inbox> findAllByOrderByCreatedAtDesc();
+    List<Inbox> findAllByOrderByCreatedAtDescIdDesc();
 }

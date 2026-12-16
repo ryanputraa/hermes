@@ -122,7 +122,11 @@ class InboxApiIT extends IntegrationTest {
         mvc.perform(post("/h/count-me").content("one")).andExpect(status().isOk());
         mvc.perform(post("/h/count-me").content("two")).andExpect(status().isOk());
 
-        mvc.perform(admin(get("/api/inboxes"))).andExpect(jsonPath("$[0].requestCount").value(2));
+        createInbox("{\"name\":\"B\",\"slug\":\"empty-one\"}");
+        mvc.perform(admin(get("/api/inboxes")))
+                .andExpect(jsonPath("$[0].slug").value("empty-one"))
+                .andExpect(jsonPath("$[0].requestCount").value(0))
+                .andExpect(jsonPath("$[1].requestCount").value(2));
 
         mvc.perform(admin(delete("/api/inboxes/" + inbox.get("id").asLong()))).andExpect(status().isNoContent());
         assertThat(requests.count()).isZero();
@@ -137,5 +141,43 @@ class InboxApiIT extends IntegrationTest {
         mvc.perform(admin(delete("/api/inboxes/" + id + "/requests"))).andExpect(jsonPath("$.deleted").value(1));
         assertThat(inboxes.existsById(id)).isTrue();
         assertThat(requests.count()).isZero();
+    }
+
+    @Test
+    void aReplyContentTypeThatCantBeSentIsRefused() throws Exception {
+        for (String type : new String[] {"nonsense", "", "text/"}) {
+            mvc.perform(admin(post("/api/inboxes"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(java.util.Map.of("name", "A", "responseContentType", type))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fields.responseContentType").exists());
+        }
+        createInbox("{\"name\":\"A\",\"slug\":\"typed\",\"responseContentType\":\"text/plain; charset=utf-8\"}");
+        mvc.perform(post("/h/typed").content("x"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Content-Type", "text/plain; charset=utf-8"));
+    }
+
+    @Test
+    void signatureHeaderMustBeAHeaderName() throws Exception {
+        mvc.perform(admin(post("/api/inboxes"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"A\",\"signatureScheme\":\"HMAC\",\"signatureSecret\":\"k\","
+                                + "\"signatureHeader\":\"X Sig: 1\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.signatureHeader").value("not a valid header name"));
+    }
+
+    @Test
+    void loweringTheLimitTrimsRightAway() throws Exception {
+        JsonNode inbox = createInbox("{\"name\":\"A\",\"slug\":\"shrink-me\"}");
+        for (int i = 0; i < 5; i++) mvc.perform(post("/h/shrink-me").content("n" + i));
+        mvc.perform(admin(put("/api/inboxes/" + inbox.get("id").asLong()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"A\",\"maxRequests\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestCount").value(2));
+        assertThat(requests.findAll()).extracting(r -> new String(r.getBody())).containsExactlyInAnyOrder("n3", "n4");
     }
 }

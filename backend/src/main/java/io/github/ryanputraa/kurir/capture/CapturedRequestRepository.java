@@ -3,6 +3,7 @@ package io.github.ryanputraa.kurir.capture;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -13,6 +14,16 @@ import org.springframework.transaction.annotation.Transactional;
 public interface CapturedRequestRepository extends JpaRepository<CapturedRequest, Long> {
 
     long countByInboxId(long inboxId);
+
+    @Query("select r.inbox.id, count(r) from CapturedRequest r group by r.inbox.id")
+    List<Object[]> countPerInbox();
+
+    /** Keeps only the newest {@code keep} requests of the inbox and returns how many went. */
+    @Transactional
+    default int trim(long inboxId, int keep) {
+        List<Long> cut = idsNewestFirst(inboxId, PageRequest.of(keep, 1));
+        return cut.isEmpty() ? 0 : deleteUpTo(inboxId, cut.getFirst());
+    }
 
     @Query("select r from CapturedRequest r join fetch r.inbox where r.id = :id")
     Optional<CapturedRequest> findWithInbox(@Param("id") long id);

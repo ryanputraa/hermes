@@ -5,9 +5,13 @@ import io.github.ryanputraa.kurir.web.InvalidInputException;
 import io.github.ryanputraa.kurir.web.NotFoundException;
 import java.net.URI;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,8 +31,12 @@ public class InboxService {
 
     @Transactional(readOnly = true)
     public List<InboxView> list() {
-        return inboxes.findAllByOrderByCreatedAtDesc().stream()
-                .map(i -> InboxView.of(i, requests.countByInboxId(i.getId())))
+        Map<Long, Long> counts = new HashMap<>();
+        for (Object[] row : requests.countPerInbox()) {
+            counts.put((Long) row[0], (Long) row[1]);
+        }
+        return inboxes.findAllByOrderByCreatedAtDescIdDesc().stream()
+                .map(i -> InboxView.of(i, counts.getOrDefault(i.getId(), 0L)))
                 .toList();
     }
 
@@ -66,6 +74,8 @@ public class InboxService {
         }
         inbox.setName(body.name().trim());
         apply(inbox, body);
+        // A lower limit applies now, not only once the next request arrives.
+        requests.trim(id, inbox.getMaxRequests());
         return InboxView.of(inbox, requests.countByInboxId(id));
     }
 
@@ -108,8 +118,27 @@ public class InboxService {
         if (inbox.getSignatureScheme() == SignatureScheme.HMAC && inbox.getSignatureHeader() == null) {
             problems.put("signatureHeader", "name the header that carries the signature");
         }
+        if (inbox.getSignatureHeader() != null && !HEADER_NAME.matcher(inbox.getSignatureHeader()).matches()) {
+            problems.put("signatureHeader", "not a valid header name");
+        }
+        if (!isMediaType(inbox.getResponseContentType())) {
+            problems.put("responseContentType", "must be a content type such as application/json");
+        }
         if (!problems.isEmpty()) {
             throw new InvalidInputException(problems);
+        }
+    }
+
+    // RFC 9110 token characters.
+    private static final Pattern HEADER_NAME = Pattern.compile("[A-Za-z0-9!#$%&'*+.^_`|~-]+");
+
+    static boolean isMediaType(String value) {
+        if (value == null || value.isBlank()) return false;
+        try {
+            MediaType.parseMediaType(value);
+            return true;
+        } catch (InvalidMediaTypeException e) {
+            return false;
         }
     }
 

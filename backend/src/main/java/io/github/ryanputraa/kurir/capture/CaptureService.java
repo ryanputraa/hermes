@@ -17,7 +17,6 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -117,7 +116,7 @@ public class CaptureService {
         request.setSignature(signature.status(), signature.detail());
 
         CapturedRequest saved = requests.save(request);
-        trim(inbox);
+        requests.trim(inbox.getId(), inbox.getMaxRequests());
         feed.publish(RequestSummary.of(saved));
 
         String forwardUrl = inbox.activeForwardUrl();
@@ -129,14 +128,6 @@ public class CaptureService {
 
     private static String cut(String s, int max) {
         return s == null || s.length() <= max ? s : s.substring(0, max);
-    }
-
-    /** Keeps only the newest {@code maxRequests} requests of the inbox. */
-    void trim(Inbox inbox) {
-        List<Long> cut = requests.idsNewestFirst(inbox.getId(), PageRequest.of(inbox.getMaxRequests(), 1));
-        if (!cut.isEmpty()) {
-            requests.deleteUpTo(inbox.getId(), cut.getFirst());
-        }
     }
 
     /** Reads up to {@code limit} bytes into {@code out} and returns how many the sender sent in all. */
