@@ -54,3 +54,14 @@ spring:
     password: ${KURIR_DB_PASSWORD:kurir}
   flyway:
     locations: classpath:db/migration-postgres
+---
+# Made-up inboxes and requests for trying the UI: SPRING_PROFILES_ACTIVE=demo.
+# Uses an in-memory database, so nothing is kept, and "demo" as the admin token unless you set one.
+spring:
+  config:
+    activate:
+      on-profile: demo
+  datasource:
+    url: jdbc:h2:mem:kurir-demo;DB_CLOSE_DELAY=-1
+kurir:
+  admin-token: ${KURIR_ADMIN_TOKEN:demo}
