@@ -65,7 +65,6 @@ public class RequestController {
         return ResponseEntity.ok()
                 .contentType(type)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"request-" + id + ".bin\"")
-                .header("X-Content-Type-Options", "nosniff")
                 .body(r.getBody());
     }
 
