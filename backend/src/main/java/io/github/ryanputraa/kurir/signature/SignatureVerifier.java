@@ -152,6 +152,9 @@ public final class SignatureVerifier {
             return SignatureResult.valid("hex HMAC-SHA256 matches");
         }
         byte[] asBase64 = decodeBase64(raw);
+        if (asBase64 == null) {
+            asBase64 = decodeBase64Url(raw);
+        }
         if (asBase64 != null && MessageDigest.isEqual(asBase64, expected)) {
             return SignatureResult.valid("base64 HMAC-SHA256 matches");
         }
@@ -196,6 +199,14 @@ public final class SignatureVerifier {
     private static byte[] decodeBase64(String s) {
         try {
             return s.isEmpty() ? null : Base64.getDecoder().decode(s);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static byte[] decodeBase64Url(String s) {
+        try {
+            return s.isEmpty() ? null : Base64.getUrlDecoder().decode(s);
         } catch (IllegalArgumentException e) {
             return null;
         }

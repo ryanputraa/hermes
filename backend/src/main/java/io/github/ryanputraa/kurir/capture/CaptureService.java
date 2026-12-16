@@ -103,16 +103,18 @@ public class CaptureService {
                 cut(http.getRemoteAddr(), MAX_REMOTE_ADDR),
                 clock.instant());
 
+        SignatureResult signature = SignatureVerifier.verify(
+                inbox.getSignatureScheme(),
+                inbox.getSignatureSecret(),
+                inbox.getSignatureHeader(),
+                name -> HeaderCodec.first(headers, name),
+                bytes,
+                clock.instant());
         // A cut body can't match its signature, so say that rather than calling it forged.
-        SignatureResult signature = request.isTruncated() && inbox.getSignatureSecret() != null
-                ? new SignatureResult(SignatureStatus.INVALID, "body was cut at the size limit")
-                : SignatureVerifier.verify(
-                        inbox.getSignatureScheme(),
-                        inbox.getSignatureSecret(),
-                        inbox.getSignatureHeader(),
-                        name -> HeaderCodec.first(headers, name),
-                        bytes,
-                        clock.instant());
+        if (request.isTruncated() && signature.status() == SignatureStatus.INVALID) {
+            signature = new SignatureResult(
+                    SignatureStatus.INVALID, "body was cut at kurir.max-body-size, so the signature can't be checked");
+        }
         request.setSignature(signature.status(), signature.detail());
 
         CapturedRequest saved = requests.save(request);

@@ -138,6 +138,24 @@ class CaptureIT extends IntegrationTest {
         createInbox("{\"name\":\"GH\",\"slug\":\"gh-big\",\"signatureScheme\":\"GITHUB\",\"signatureSecret\":\"k\"}");
         mvc.perform(post("/h/gh-big").header("X-Hub-Signature-256", "sha256=00").content("y".repeat(100)));
         assertThat(detail(latestId()).get("signatureDetail").asText()).contains("cut");
+
+        mvc.perform(post("/h/gh-big").content("y".repeat(100)));
+        assertThat(detail(latestId()).get("signatureStatus").asText()).isEqualTo("MISSING");
+    }
+
+    @Test
+    void aCutBodyIsUncheckedWhenTheInboxDoesntCheckSignatures() throws Exception {
+        JsonNode inbox = createInbox(
+                "{\"name\":\"GH\",\"slug\":\"was-signed\",\"signatureScheme\":\"GITHUB\",\"signatureSecret\":\"k\"}");
+        // Switch checking off but leave the secret stored.
+        mvc.perform(admin(put("/api/inboxes/" + inbox.get("id").asLong()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"GH\",\"signatureScheme\":\"NONE\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/h/was-signed").content("z".repeat(100)));
+        JsonNode d = detail(latestId());
+        assertThat(d.get("truncated").asBoolean()).isTrue();
+        assertThat(d.get("signatureStatus").asText()).isEqualTo("UNCHECKED");
     }
 
     @Test

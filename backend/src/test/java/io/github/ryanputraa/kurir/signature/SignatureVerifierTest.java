@@ -151,8 +151,79 @@ class SignatureVerifierTest {
         assertThat(check(SignatureScheme.HMAC, SECRET, "X-Sig", Map.of("x-sig", Base64.getEncoder().encodeToString(m)))
                         .detail())
                 .startsWith("base64");
+        String url = Base64.getUrlEncoder().withoutPadding().encodeToString(m);
+        assertThat(check(SignatureScheme.HMAC, SECRET, "X-Sig", Map.of("x-sig", url)).status())
+                .isEqualTo(SignatureStatus.VALID);
+        assertThat(check(SignatureScheme.HMAC, SECRET, "X-Sig", Map.of("x-sig", "SHA256=" + hex(m).toUpperCase())).status())
+                .isEqualTo(SignatureStatus.VALID);
         assertThat(check(SignatureScheme.HMAC, SECRET, "X-Sig", Map.of("x-sig", "nope")).status())
                 .isEqualTo(SignatureStatus.INVALID);
         assertThat(check(SignatureScheme.HMAC, SECRET, "X-Sig", Map.of()).detail()).isEqualTo("no X-Sig header");
+    }
+
+    @Test
+    void stripeToleratesSpacesAndRefusesFutureTimestamps() {
+        long t = NOW.getEpochSecond();
+        String v1 = hex(mac(t + "." + new String(BODY, StandardCharsets.UTF_8)));
+        assertThat(check(SignatureScheme.STRIPE, SECRET, null, Map.of("stripe-signature", "t=" + t + ", v1=" + v1)).status())
+                .isEqualTo(SignatureStatus.VALID);
+
+        long future = t + 600;
+        String later = hex(mac(future + "." + new String(BODY, StandardCharsets.UTF_8)));
+        assertThat(check(SignatureScheme.STRIPE, SECRET, null, Map.of("stripe-signature", "t=" + future + ",v1=" + later))
+                        .status())
+                .isEqualTo(SignatureStatus.INVALID);
+        assertThat(check(SignatureScheme.STRIPE, SECRET, null, Map.of("stripe-signature", "t=soon,v1=" + v1)).detail())
+                .contains("t=");
+    }
+
+    @Test
+    void aPrefixOfTheMacIsNotEnough() {
+        String full = hex(mac(new String(BODY, StandardCharsets.UTF_8)));
+        assertThat(check(SignatureScheme.GITHUB, SECRET, null, Map.of("x-hub-signature-256", "sha256=" + full.substring(0, 32)))
+                        .status())
+                .isEqualTo(SignatureStatus.INVALID);
+        assertThat(check(SignatureScheme.HMAC, SECRET, "X-Sig", Map.of("x-sig", full.substring(0, 62))).status())
+                .isEqualTo(SignatureStatus.INVALID);
+        assertThat(check(SignatureScheme.HMAC, SECRET, "X-Sig", Map.of("x-sig", full + "00")).status())
+                .isEqualTo(SignatureStatus.INVALID);
+    }
+
+    @Test
+    void standardWebhooksIgnoresOtherVersionsAndBadTimestamps() {
+        String secret = "whsec_" + Base64.getEncoder().encodeToString("k3y".getBytes(StandardCharsets.UTF_8));
+        long t = NOW.getEpochSecond();
+        String sig = SignatureVerifier.signStandard(secret, "msg_1", t, BODY);
+        String asV2 = "v2," + sig.substring(3);
+        Map<String, String> wrongVersion =
+                Map.of("webhook-id", "msg_1", "webhook-timestamp", String.valueOf(t), "webhook-signature", asV2);
+        assertThat(check(SignatureScheme.STANDARD, secret, null, wrongVersion).status()).isEqualTo(SignatureStatus.INVALID);
+
+        Map<String, String> badTs = Map.of("webhook-id", "msg_1", "webhook-timestamp", "yesterday", "webhook-signature", sig);
+        assertThat(check(SignatureScheme.STANDARD, secret, null, badTs).detail()).contains("isn't a number");
+
+        // A secret without the whsec_ prefix is taken as the base64 key itself.
+        String bare = secret.substring(6);
+        Map<String, String> ok = Map.of("webhook-id", "msg_1", "webhook-timestamp", String.valueOf(t), "webhook-signature", sig);
+        assertThat(check(SignatureScheme.STANDARD, bare, null, ok).status()).isEqualTo(SignatureStatus.VALID);
+        assertThat(check(SignatureScheme.STANDARD, secret, null, Map.of()).status()).isEqualTo(SignatureStatus.MISSING);
+    }
+
+    @Test
+    void garbageHeadersNeverThrow() {
+        String[] junk = {"", " ", "=", ",,,", "t=,v1=", "v1,", "sha256=", "sha256=" + "z".repeat(64), "\u0000", "t=99999999999999999999,v1=00"};
+        for (SignatureScheme scheme : SignatureScheme.values()) {
+            for (String value : junk) {
+                Map<String, String> h = Map.of(
+                        "x-hub-signature-256", value,
+                        "stripe-signature", value,
+                        "webhook-id", value,
+                        "webhook-timestamp", value,
+                        "webhook-signature", value,
+                        "x-sig", value);
+                SignatureResult r = check(scheme, "whsec_" + Base64.getEncoder().encodeToString(new byte[] {1}), "X-Sig", h);
+                assertThat(r.status()).as(scheme + " " + value).isIn(SignatureStatus.INVALID, SignatureStatus.UNCHECKED);
+            }
+        }
     }
 }
