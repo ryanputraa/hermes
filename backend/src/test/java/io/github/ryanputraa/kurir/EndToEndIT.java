@@ -116,4 +116,19 @@ class EndToEndIT {
         HttpResponse<String> query = send(HttpRequest.newBuilder(URI.create(url("/api/inboxes?token=test-token"))).build());
         assertThat(query.statusCode()).isEqualTo(401);
     }
+
+    @Test
+    void encodedOrParameterisedAdminPathsStillNeedTheToken() throws Exception {
+        // Tomcat and Spring decode these to /api/inboxes; the token check has to see them the same way.
+        for (String path : new String[] {"/%61pi/inboxes", "/api;x=1/inboxes", "/api/inboxes;x=1", "/api/%69nboxes"}) {
+            HttpResponse<String> list = send(HttpRequest.newBuilder(URI.create(url(path))).build());
+            assertThat(list.statusCode()).as("GET " + path).isEqualTo(401);
+            HttpResponse<String> create = send(HttpRequest.newBuilder(URI.create(url(path)))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"name\":\"sneaky\"}"))
+                    .build());
+            assertThat(create.statusCode()).as("POST " + path).isEqualTo(401);
+        }
+        assertThat(inboxes.count()).isZero();
+    }
 }

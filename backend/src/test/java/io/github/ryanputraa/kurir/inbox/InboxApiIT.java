@@ -21,6 +21,10 @@ class InboxApiIT extends IntegrationTest {
         mvc.perform(get("/api/inboxes").header("Authorization", "Bearer wrong")).andExpect(status().isUnauthorized());
         mvc.perform(admin(get("/api/inboxes"))).andExpect(status().isOk());
         mvc.perform(admin(get("/api/auth"))).andExpect(jsonPath("$.ok").value(true));
+        mvc.perform(get("/api/inboxes").header("Authorization", "bearer test-token")).andExpect(status().isOk());
+        mvc.perform(get("/api/inboxes").header("Authorization", "Basic test-token"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/inboxes?token=test-token")).andExpect(status().isUnauthorized());
     }
 
     @Test
