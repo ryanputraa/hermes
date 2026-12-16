@@ -17,12 +17,11 @@ class ShutdownIT {
 
     @Test
     void anOpenLiveStreamDoesNotHoldUpShutdown() throws Exception {
-        ConfigurableApplicationContext context = new SpringApplicationBuilder(KurirApplication.class)
-                .properties(
-                        "server.port=0",
-                        "spring.datasource.url=jdbc:h2:mem:kurir-shutdown;DB_CLOSE_DELAY=-1",
-                        "spring.lifecycle.timeout-per-shutdown-phase=20s")
-                .run();
+        // Passed as arguments: default properties would lose to application.yml, which sets port 8080.
+        ConfigurableApplicationContext context = new SpringApplicationBuilder(KurirApplication.class).run(
+                "--server.port=0",
+                "--spring.datasource.url=jdbc:h2:mem:kurir-shutdown;DB_CLOSE_DELAY=-1",
+                "--spring.lifecycle.timeout-per-shutdown-phase=20s");
         int port = ((WebServerApplicationContext) context).getWebServer().getPort();
         HttpClient http = HttpClient.newHttpClient();
         String base = "http://127.0.0.1:" + port;
