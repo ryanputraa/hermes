@@ -131,4 +131,23 @@ class EndToEndIT {
         }
         assertThat(inboxes.count()).isZero();
     }
+
+    @Test
+    void anInboxThatForwardsToItselfStopsAfterAFewHops() throws Exception {
+        HttpResponse<String> created = send(HttpRequest.newBuilder(URI.create(url("/api/inboxes")))
+                .header("Authorization", "Bearer test-token")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"name\":\"loop\",\"slug\":\"self-loop\","
+                        + "\"forwardEnabled\":true,\"forwardUrl\":\"" + url("/h/self-loop") + "\"}"))
+                .build());
+        assertThat(created.statusCode()).isEqualTo(201);
+
+        send(HttpRequest.newBuilder(URI.create(url("/h/self-loop"))).POST(HttpRequest.BodyPublishers.ofString("go")).build());
+
+        // The first request and five forwarded copies; the last copy is stored but not sent again.
+        io.github.ryanputraa.kurir.support.Wait.until(() -> requests.count() == 6);
+        Thread.sleep(500);
+        assertThat(requests.count()).isEqualTo(6);
+        assertThat(deliveries.findAll()).anySatisfy(d -> assertThat(d.getError()).contains("loop"));
+    }
 }

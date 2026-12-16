@@ -22,8 +22,14 @@ spring:
     async:
       request-timeout: -1
 
+  lifecycle:
+    # How long shutdown waits for requests that are still being answered.
+    timeout-per-shutdown-phase: 20s
+
 server:
   port: 8080
+  # Finish answering senders before stopping. Live streams are closed first, so they don't hold this up.
+  shutdown: graceful
 
 kurir:
   # Token for the admin API (Authorization: Bearer <token>). Leave empty and

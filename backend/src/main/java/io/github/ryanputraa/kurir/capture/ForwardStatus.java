@@ -1,0 +1,28 @@
+package io.github.ryanputraa.kurir.capture;
+
+import io.github.ryanputraa.kurir.forward.Delivery;
+
+/**
+ * Where sending a request on stands, for the request list.
+ *
+ * @param state {@code sending} while a try is on the wire or a retry is waiting, else {@code ok} or {@code failed},
+ *     going by the last try
+ * @param kind whether the last try was the inbox's forwarding or a replay; null while the first try is under way
+ * @param tries which try of its run the last one was
+ * @param statusCode the target's answer to the last try, if it answered
+ * @param error why the last try failed without an answer, if it did
+ */
+public record ForwardStatus(String state, Delivery.Kind kind, int tries, Integer statusCode, String error) {
+
+    public static final String SENDING = "sending";
+    public static final String OK = "ok";
+    public static final String FAILED = "failed";
+
+    static ForwardStatus of(Delivery last, boolean inFlight) {
+        if (last == null) {
+            return inFlight ? new ForwardStatus(SENDING, null, 0, null, null) : null;
+        }
+        String state = inFlight ? SENDING : last.succeeded() ? OK : FAILED;
+        return new ForwardStatus(state, last.getKind(), last.getAttempt(), last.getStatusCode(), last.getError());
+    }
+}

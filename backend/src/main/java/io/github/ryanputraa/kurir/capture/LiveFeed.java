@@ -4,41 +4,69 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.SmartLifecycle;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-/** Pushes new requests to every browser that has the inbox open, over server-sent events. */
+/**
+ * Pushes new requests to every browser that has the inbox open, over server-sent events.
+ *
+ * <p>Each listener gets a small queue and a virtual thread that writes it out, so whoever publishes (usually the
+ * thread answering a webhook sender) never waits on a slow or stalled browser. A listener that falls a whole queue
+ * behind is closed; the browser reconnects and reloads the list.
+ */
 @Component
-public class LiveFeed {
+public class LiveFeed implements SmartLifecycle {
+
+    private static final Logger log = LoggerFactory.getLogger(LiveFeed.class);
 
     static final Duration TIMEOUT = Duration.ofMinutes(30);
+    static final int QUEUE = 256;
 
-    private final Map<Long, List<SseEmitter>> listeners = new ConcurrentHashMap<>();
+    private final Map<Long, List<Listener>> listeners = new ConcurrentHashMap<>();
+    private volatile boolean running;
 
     public SseEmitter subscribe(long inboxId) {
         SseEmitter emitter = new SseEmitter(TIMEOUT.toMillis());
-        register(inboxId, emitter);
-        try {
-            emitter.send(SseEmitter.event().name("ready").data("{}", MediaType.APPLICATION_JSON));
-        } catch (IOException e) {
-            remove(inboxId, emitter);
-        }
+        Listener listener = register(inboxId, emitter);
+        listener.offer(SseEmitter.event().name("ready").data("{}", MediaType.APPLICATION_JSON));
         return emitter;
     }
 
-    void register(long inboxId, SseEmitter emitter) {
-        listeners.computeIfAbsent(inboxId, k -> new CopyOnWriteArrayList<>()).add(emitter);
-        emitter.onCompletion(() -> remove(inboxId, emitter));
-        emitter.onTimeout(() -> remove(inboxId, emitter));
-        emitter.onError(e -> remove(inboxId, emitter));
+    Listener register(long inboxId, SseEmitter emitter) {
+        Listener listener = new Listener(inboxId, emitter);
+        listeners.computeIfAbsent(inboxId, k -> new CopyOnWriteArrayList<>()).add(listener);
+        emitter.onCompletion(listener::close);
+        emitter.onTimeout(listener::close);
+        emitter.onError(e -> listener.close());
+        Thread.ofVirtual().name("live-feed-" + inboxId).start(listener::run);
+        return listener;
     }
 
+    /** A new request arrived. */
     public void publish(RequestSummary summary) {
         send(summary.inboxId(), SseEmitter.event().id(String.valueOf(summary.id())).name("request").data(summary, MediaType.APPLICATION_JSON));
+    }
+
+    /** A request already shown changed, such as its forwarding state. */
+    public void publishUpdate(RequestSummary summary) {
+        send(summary.inboxId(), SseEmitter.event().name("update").data(summary, MediaType.APPLICATION_JSON));
+    }
+
+    /** The inbox is gone: say so and end its streams, so pages showing it don't wait for requests that won't come. */
+    public void closeInbox(long inboxId) {
+        for (Listener l : listeners.getOrDefault(inboxId, List.of())) {
+            l.offer(SseEmitter.event().name("deleted").data("{}", MediaType.APPLICATION_JSON));
+            l.close();
+        }
     }
 
     public int listenerCount(long inboxId) {
@@ -52,19 +80,90 @@ public class LiveFeed {
     }
 
     private void send(long inboxId, SseEmitter.SseEventBuilder event) {
-        for (SseEmitter emitter : listeners.getOrDefault(inboxId, List.of())) {
-            try {
-                emitter.send(event);
-            } catch (IOException | IllegalStateException e) {
-                remove(inboxId, emitter);
-            }
+        for (Listener l : listeners.getOrDefault(inboxId, List.of())) {
+            l.offer(event);
         }
     }
 
-    private void remove(long inboxId, SseEmitter emitter) {
-        listeners.computeIfPresent(inboxId, (k, list) -> {
-            list.remove(emitter);
+    private void remove(Listener listener) {
+        listeners.computeIfPresent(listener.inboxId, (k, list) -> {
+            list.remove(listener);
             return list.isEmpty() ? null : list;
         });
+    }
+
+    @Override
+    public void start() {
+        running = true;
+    }
+
+    /**
+     * Ends every stream before the web server's graceful shutdown starts waiting for open requests; otherwise each
+     * open inbox page would hold shutdown up for the whole grace period.
+     */
+    @Override
+    public void stop() {
+        running = false;
+        listeners.values().forEach(list -> list.forEach(Listener::close));
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running;
+    }
+
+    /** One open stream and the thread that writes to it. */
+    final class Listener {
+
+        private static final Object CLOSE = new Object();
+
+        final long inboxId;
+        final SseEmitter emitter;
+        private final BlockingQueue<Object> queue = new ArrayBlockingQueue<>(QUEUE + 1);
+        private volatile boolean closed;
+
+        Listener(long inboxId, SseEmitter emitter) {
+            this.inboxId = inboxId;
+            this.emitter = emitter;
+        }
+
+        void offer(SseEmitter.SseEventBuilder event) {
+            if (closed) return;
+            // One slot stays free for CLOSE, so a full queue can always be shut.
+            if (queue.size() >= QUEUE || !queue.offer(event)) {
+                log.debug("Live feed listener for inbox {} fell behind; closing it", inboxId);
+                close();
+            }
+        }
+
+        void close() {
+            if (closed) return;
+            closed = true;
+            remove(this);
+            if (!queue.offer(CLOSE)) {
+                // Full after a race between publishers; what's queued doesn't matter any more.
+                queue.clear();
+                queue.offer(CLOSE);
+            }
+        }
+
+        void run() {
+            try {
+                while (true) {
+                    Object next = queue.take();
+                    if (next == CLOSE) {
+                        emitter.complete();
+                        return;
+                    }
+                    emitter.send((SseEmitter.SseEventBuilder) next);
+                }
+            } catch (IOException | IllegalStateException e) {
+                // The browser went away, or the emitter was already finished.
+                close();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                close();
+            }
+        }
     }
 }

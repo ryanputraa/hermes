@@ -1,13 +1,13 @@
-package io.github.ryanputraa.kurir.capture;
+package io.github.ryanputraa.kurir.web;
 
 import org.springframework.http.HttpStatus;
 
-/** A request to an inbox that can't be stored as it is, answered with a status that says why. */
-public class RejectedCaptureException extends RuntimeException {
+/** A request that can't be served as asked, answered with a status and a reason a person can act on. */
+public class StatusException extends RuntimeException {
 
     private final HttpStatus status;
 
-    public RejectedCaptureException(HttpStatus status, String message) {
+    public StatusException(HttpStatus status, String message) {
         super(message);
         this.status = status;
     }

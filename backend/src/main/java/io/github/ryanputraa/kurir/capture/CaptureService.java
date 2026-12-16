@@ -2,6 +2,7 @@ package io.github.ryanputraa.kurir.capture;
 
 import io.github.ryanputraa.kurir.config.KurirProperties;
 import io.github.ryanputraa.kurir.forward.ForwardService;
+import io.github.ryanputraa.kurir.forward.Forwarder;
 import io.github.ryanputraa.kurir.forward.Targets;
 import io.github.ryanputraa.kurir.inbox.Inbox;
 import io.github.ryanputraa.kurir.inbox.InboxRepository;
@@ -9,6 +10,7 @@ import io.github.ryanputraa.kurir.signature.SignatureResult;
 import io.github.ryanputraa.kurir.signature.SignatureStatus;
 import io.github.ryanputraa.kurir.signature.SignatureVerifier;
 import io.github.ryanputraa.kurir.web.NotFoundException;
+import io.github.ryanputraa.kurir.web.StatusException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -30,6 +32,7 @@ public class CaptureService {
     private final CapturedRequestRepository requests;
     private final LiveFeed feed;
     private final ForwardService forwarding;
+    private final RequestService summaries;
     private final KurirProperties properties;
     private final Clock clock;
 
@@ -38,12 +41,14 @@ public class CaptureService {
             CapturedRequestRepository requests,
             LiveFeed feed,
             ForwardService forwarding,
+            RequestService summaries,
             KurirProperties properties,
             Clock clock) {
         this.inboxes = inboxes;
         this.requests = requests;
         this.feed = feed;
         this.forwarding = forwarding;
+        this.summaries = summaries;
         this.properties = properties;
         this.clock = clock;
     }
@@ -51,6 +56,8 @@ public class CaptureService {
     // Column sizes from the schema. Tomcat's 8 KB header limit keeps real requests well inside them, but a raised
     // server.max-http-request-header-size or an odd sender shouldn't turn into a database error.
     static final int MAX_METHOD = 16;
+    /** Requests that have been through this many kurir inboxes are stored but not forwarded again. */
+    static final int MAX_HOPS = 5;
     static final int MAX_PATH = 2048;
     static final int MAX_QUERY = 8192;
     static final int MAX_HEADERS_JSON = 65536;
@@ -62,14 +69,14 @@ public class CaptureService {
 
         String method = http.getMethod();
         if (method.length() > MAX_METHOD) {
-            throw new RejectedCaptureException(HttpStatus.NOT_IMPLEMENTED, "method names are limited to " + MAX_METHOD + " characters");
+            throw new StatusException(HttpStatus.NOT_IMPLEMENTED, "method names are limited to " + MAX_METHOD + " characters");
         }
         if (path.length() > MAX_PATH) {
-            throw new RejectedCaptureException(HttpStatus.URI_TOO_LONG, "the path after the inbox is limited to " + MAX_PATH + " characters");
+            throw new StatusException(HttpStatus.URI_TOO_LONG, "the path after the inbox is limited to " + MAX_PATH + " characters");
         }
         String query = http.getQueryString();
         if (query != null && query.length() > MAX_QUERY) {
-            throw new RejectedCaptureException(HttpStatus.URI_TOO_LONG, "the query string is limited to " + MAX_QUERY + " characters");
+            throw new StatusException(HttpStatus.URI_TOO_LONG, "the query string is limited to " + MAX_QUERY + " characters");
         }
 
         long limit = properties.maxBodySize().toBytes();
@@ -85,7 +92,7 @@ public class CaptureService {
         }
         String headerJson = HeaderCodec.write(headers);
         if (headerJson.length() > MAX_HEADERS_JSON) {
-            throw new RejectedCaptureException(
+            throw new StatusException(
                     HttpStatus.REQUEST_HEADER_FIELDS_TOO_LARGE, "the headers are too large to store");
         }
 
@@ -119,11 +126,30 @@ public class CaptureService {
 
         CapturedRequest saved = requests.save(request);
         requests.trim(inbox.getId(), inbox.getMaxRequests());
-        feed.publish(RequestSummary.of(saved));
 
         String forwardUrl = inbox.activeForwardUrl();
+        String target = null;
         if (forwardUrl != null) {
-            forwarding.forwardLater(saved.getId(), Targets.join(forwardUrl, path, saved.getQuery()));
+            String joined = Targets.join(forwardUrl, path, saved.getQuery());
+            int hops = Forwarder.hops(headers);
+            if (saved.isTruncated()) {
+                forwarding.skip(saved.getId(), joined, "not sent: the body was cut at kurir.max-body-size");
+            } else if (hops >= MAX_HOPS) {
+                forwarding.skip(saved.getId(), joined,
+                        "not sent: it has already passed through " + hops + " kurir inboxes, which looks like a loop");
+            } else {
+                target = joined;
+            }
+        }
+
+        // Announce the request before forwarding starts, so its updates can't overtake it on the live feed.
+        RequestSummary summary = summaries.summarize(List.of(saved)).getFirst();
+        if (target != null) {
+            summary = summary.withForward(new ForwardStatus(ForwardStatus.SENDING, null, 0, null, null));
+        }
+        feed.publish(summary);
+        if (target != null) {
+            forwarding.forwardLater(saved.getId(), target);
         }
         return new Captured(inbox, saved);
     }

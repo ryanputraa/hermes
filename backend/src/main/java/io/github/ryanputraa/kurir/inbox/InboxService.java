@@ -1,6 +1,7 @@
 package io.github.ryanputraa.kurir.inbox;
 
 import io.github.ryanputraa.kurir.capture.CapturedRequestRepository;
+import io.github.ryanputraa.kurir.capture.LiveFeed;
 import io.github.ryanputraa.kurir.web.InvalidInputException;
 import io.github.ryanputraa.kurir.web.NotFoundException;
 import java.net.URI;
@@ -20,12 +21,14 @@ public class InboxService {
 
     private final InboxRepository inboxes;
     private final CapturedRequestRepository requests;
+    private final LiveFeed feed;
     private final Clock clock;
     private final SlugGenerator slugs = new SlugGenerator();
 
-    public InboxService(InboxRepository inboxes, CapturedRequestRepository requests, Clock clock) {
+    public InboxService(InboxRepository inboxes, CapturedRequestRepository requests, LiveFeed feed, Clock clock) {
         this.inboxes = inboxes;
         this.requests = requests;
+        this.feed = feed;
         this.clock = clock;
     }
 
@@ -82,6 +85,7 @@ public class InboxService {
     @Transactional
     public void delete(long id) {
         inboxes.delete(get(id));
+        feed.closeInbox(id);
     }
 
     @Transactional

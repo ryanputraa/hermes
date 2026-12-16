@@ -15,9 +15,10 @@ public record RequestSummary(
         boolean truncated,
         String remoteAddr,
         Instant receivedAt,
-        SignatureStatus signatureStatus) {
+        SignatureStatus signatureStatus,
+        ForwardStatus forward) {
 
-    public static RequestSummary of(CapturedRequest r) {
+    public static RequestSummary of(CapturedRequest r, ForwardStatus forward) {
         return new RequestSummary(
                 r.getId(),
                 r.getInbox().getId(),
@@ -29,6 +30,12 @@ public record RequestSummary(
                 r.isTruncated(),
                 r.getRemoteAddr(),
                 r.getReceivedAt(),
-                r.getSignatureStatus());
+                r.getSignatureStatus(),
+                forward);
+    }
+
+    public RequestSummary withForward(ForwardStatus status) {
+        return new RequestSummary(id, inboxId, method, path, query, contentType, bodySize, truncated, remoteAddr,
+                receivedAt, signatureStatus, status);
     }
 }

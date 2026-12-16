@@ -143,4 +143,77 @@ class ForwardIT extends IntegrationTest {
                         .content("{\"url\":\"gopher://x\"}"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void aRequestThatLooksLikeALoopIsStoredButNotForwarded() throws Exception {
+        try (FakeTarget target = new FakeTarget()) {
+            createInbox("{\"name\":\"A\",\"slug\":\"loopy\",\"forwardEnabled\":true,\"forwardUrl\":\""
+                    + target.url("/") + "\"}");
+            mvc.perform(post("/h/loopy").header("X-Kurir-Hops", "5").content("x")).andExpect(status().isOk());
+            Delivery d = deliveries.findByRequestIdOrderByIdAsc(latestId()).getFirst();
+            assertThat(d.getStatusCode()).isNull();
+            assertThat(d.getError()).contains("loop");
+
+            mvc.perform(post("/h/loopy").header("X-Kurir-Hops", "4").content("x")).andExpect(status().isOk());
+            Wait.until(() -> target.received.size() == 1);
+            assertThat(target.received.getFirst().header("X-Kurir-Hops")).isEqualTo("5");
+        }
+    }
+
+    @Test
+    void aCutBodyIsNeitherForwardedNorReplayed() throws Exception {
+        try (FakeTarget target = new FakeTarget()) {
+            createInbox("{\"name\":\"A\",\"slug\":\"too-big\",\"forwardEnabled\":true,\"forwardUrl\":\""
+                    + target.url("/") + "\"}");
+            mvc.perform(post("/h/too-big").content("q".repeat(100))).andExpect(status().isOk());
+            long id = latestId();
+            assertThat(deliveries.findByRequestIdOrderByIdAsc(id))
+                    .singleElement()
+                    .satisfies(d -> assertThat(d.getError()).contains("cut"));
+            mvc.perform(admin(post("/api/requests/" + id + "/replay")))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("cut")));
+            Thread.sleep(100);
+            assertThat(target.received).isEmpty();
+        }
+    }
+
+    @Test
+    void theListShowsHowForwardingWent() throws Exception {
+        try (FakeTarget target = new FakeTarget(503, 502, 504)) {
+            var inbox = createInbox("{\"name\":\"A\",\"slug\":\"fwd-state\",\"forwardEnabled\":true,\"forwardUrl\":\""
+                    + target.url("/") + "\"}");
+            mvc.perform(post("/h/fwd-state").content("x"));
+            Wait.until(() -> deliveries.count() == 3);
+            String list = "/api/inboxes/" + inbox.get("id").asLong() + "/requests";
+            // The last try is saved a moment before forwarding counts as over.
+            Wait.until(() -> {
+                try {
+                    return mvc.perform(admin(get(list))).andReturn().getResponse().getContentAsString()
+                            .contains("\"state\":\"failed\"");
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            });
+            mvc.perform(admin(get(list)))
+                    .andExpect(jsonPath("$[0].forward.state").value("failed"))
+                    .andExpect(jsonPath("$[0].forward.tries").value(3))
+                    .andExpect(jsonPath("$[0].forward.statusCode").value(504))
+                    .andExpect(jsonPath("$[0].forward.kind").value("FORWARD"));
+
+            mvc.perform(admin(post("/api/requests/" + latestId() + "/replay"))).andExpect(status().isOk());
+            mvc.perform(admin(get(list)))
+                    .andExpect(jsonPath("$[0].forward.state").value("ok"))
+                    .andExpect(jsonPath("$[0].forward.kind").value("REPLAY"))
+                    .andExpect(jsonPath("$[0].forward.tries").value(1));
+        }
+    }
+
+    @Test
+    void requestsWithoutForwardingHaveNoForwardState() throws Exception {
+        var inbox = createInbox("{\"name\":\"A\",\"slug\":\"no-fwd\"}");
+        mvc.perform(post("/h/no-fwd").content("x"));
+        mvc.perform(admin(get("/api/inboxes/" + inbox.get("id").asLong() + "/requests")))
+                .andExpect(jsonPath("$[0].forward").doesNotExist());
+    }
 }
