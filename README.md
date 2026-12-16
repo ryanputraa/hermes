@@ -38,6 +38,10 @@ sender ──POST──▶ https://kurir.example.com/h/github-dev/push ──▶
 |---|---|
 | ![A multipart upload shown as a hex dump](docs/hex.png) | ![The delivery log of a request that got a 502, then a 200](docs/deliveries.png) |
 
+| All inboxes | Inbox settings |
+|---|---|
+| ![The inbox list with each inbox's URL, signature check and forward target](docs/inboxes.png) | ![The settings form for a Stripe inbox](docs/settings.png) |
+
 ## Quick start
 
 You need Java 21.
