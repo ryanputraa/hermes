@@ -69,11 +69,13 @@ class CaptureIT extends IntegrationTest {
     @Test
     void anyMethodAndTheBarePathWork() throws Exception {
         createInbox("{\"name\":\"A\",\"slug\":\"any-method\"}");
-        for (HttpMethod m : new HttpMethod[] {HttpMethod.GET, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE}) {
+        HttpMethod[] methods = {HttpMethod.GET, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE, HttpMethod.OPTIONS,
+                HttpMethod.HEAD, HttpMethod.valueOf("PURGE")};
+        for (HttpMethod m : methods) {
             mvc.perform(request(m, "/h/any-method")).andExpect(status().isOk());
         }
         assertThat(requests.findAll()).extracting(CapturedRequest::getMethod)
-                .containsExactlyInAnyOrder("GET", "PUT", "PATCH", "DELETE");
+                .containsExactlyInAnyOrder("GET", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD", "PURGE");
         assertThat(requests.findAll()).extracting(CapturedRequest::getPath).containsOnly("");
     }
 
@@ -203,8 +205,15 @@ class CaptureIT extends IntegrationTest {
         mvc.perform(post("/h/old-stuff").content("new"));
         clock.advance(Duration.ofHours(2));
 
+        long oldId = requests.findAll().stream().mapToLong(CapturedRequest::getId).min().orElseThrow();
+        deliveries.save(new io.github.ryanputraa.kurir.forward.Delivery(oldId,
+                io.github.ryanputraa.kurir.forward.Delivery.Kind.REPLAY, "http://x/", 1,
+                new io.github.ryanputraa.kurir.forward.Forwarder.Attempt(200, null, 1, null), clock.instant()));
+
         assertThat(retention.purge()).isEqualTo(1);
         assertThat(requests.findAll()).extracting(r -> new String(r.getBody())).containsExactly("new");
+        // The database cascades the delete to the delivery log.
+        assertThat(deliveries.count()).isZero();
     }
 
     @Test

@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The public side: any method to {@code /h/<slug>} or below it is stored and answered with the inbox's reply. */
@@ -18,6 +19,16 @@ public class CaptureController {
 
     public CaptureController(CaptureService service) {
         this.service = service;
+    }
+
+    /**
+     * Spring answers OPTIONS itself for mappings that don't name it, so it gets a mapping of its own; otherwise an
+     * OPTIONS request would never be stored.
+     */
+    @RequestMapping(value = {"/h/{slug}", "/h/{slug}/**"}, method = RequestMethod.OPTIONS)
+    public ResponseEntity<byte[]> captureOptions(@PathVariable String slug, HttpServletRequest request)
+            throws IOException {
+        return capture(slug, request);
     }
 
     @RequestMapping({"/h/{slug}", "/h/{slug}/**"})
