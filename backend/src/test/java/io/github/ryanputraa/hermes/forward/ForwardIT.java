@@ -96,6 +96,32 @@ class ForwardIT extends IntegrationTest {
     }
 
     @Test
+    void aLongQueryStillHasItsTriesLogged() throws Exception {
+        try (FakeTarget target = new FakeTarget(503, 200)) {
+            createInbox("{\"name\":\"A\",\"slug\":\"long-query\",\"forwardEnabled\":true,\"forwardUrl\":\""
+                    + target.url("/") + "\"}");
+            // Well inside the 8,192 characters a capture takes, but longer than a delivery's target column.
+            String query = "q=" + "x".repeat(5000);
+
+            mvc.perform(post("/h/long-query/events?" + query).content("x")).andExpect(status().isOk());
+            Wait.until(() -> deliveries.count() == 2);
+            assertThat(target.received).hasSize(2);
+            assertThat(target.received.getLast().uri()).isEqualTo("/events?" + query);
+            assertThat(deliveries.findByRequestIdOrderByIdAsc(latestId()))
+                    .extracting(Delivery::getStatusCode)
+                    .containsExactly(503, 200);
+            assertThat(deliveries.findAll()).allSatisfy(d -> assertThat(d.getTarget()).startsWith(target.url("/events?q=xxx")));
+
+            // A request that isn't sent on is still answered, and says why.
+            mvc.perform(post("/h/long-query?" + query).header("X-Hermes-Hops", "5").content("x"))
+                    .andExpect(status().isOk());
+            assertThat(deliveries.findByRequestIdOrderByIdAsc(latestId()))
+                    .singleElement()
+                    .satisfies(d -> assertThat(d.getError()).contains("loop"));
+        }
+    }
+
+    @Test
     void forwardingOffMeansNothingIsSent() throws Exception {
         try (FakeTarget target = new FakeTarget()) {
             createInbox("{\"name\":\"A\",\"slug\":\"fwd-off\",\"forwardUrl\":\"" + target.url("/") + "\"}");

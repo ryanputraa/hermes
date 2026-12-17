@@ -13,6 +13,12 @@ All notable changes to Hermes are listed here. The format follows
   Forwarded requests carry `X-Hermes-Hops` and `X-Hermes-Request-Id`, the default H2 file is `./data/hermes.mv.db`,
   and the web UI keeps its token and theme under `hermes.token` and `hermes.theme`.
 
+### Fixed
+
+- A forward or replay to a URL longer than 4,096 characters (a long query string, say) is now logged. The database
+  refused the try's record, so the delivery log stayed empty, retries stopped after the first try, and a request
+  that wasn't forwarded (a loop or a cut body) got a 500 instead of the inbox's reply.
+
 ## [0.1.0] - 2026-12-16
 
 First release.

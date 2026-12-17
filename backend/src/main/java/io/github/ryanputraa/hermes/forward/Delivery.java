@@ -31,7 +31,10 @@ public class Delivery {
     @Column(nullable = false, length = 16)
     private Kind kind;
 
-    @Column(nullable = false, length = 4096)
+    static final int MAX_TARGET = 4096;
+    static final int MAX_ERROR = 500;
+
+    @Column(nullable = false, length = MAX_TARGET)
     private String target;
 
     @Column(nullable = false)
@@ -39,7 +42,7 @@ public class Delivery {
 
     private Integer statusCode;
 
-    @Column(length = 500)
+    @Column(length = MAX_ERROR)
     private String error;
 
     @Column(nullable = false)
@@ -56,13 +59,19 @@ public class Delivery {
     public Delivery(long requestId, Kind kind, String target, int attempt, Forwarder.Attempt result, Instant at) {
         this.requestId = requestId;
         this.kind = kind;
-        this.target = target;
+        // A forward URL, path and query can together be longer than the column, and a bad URL's error quotes it
+        // whole. Both are only shown, so keep the start rather than lose the record of the try.
+        this.target = cut(target, MAX_TARGET);
         this.attempt = attempt;
         this.statusCode = result.statusCode();
-        this.error = result.error();
+        this.error = cut(result.error(), MAX_ERROR);
         this.durationMs = result.durationMs();
         this.responseSnippet = result.snippet();
         this.deliveredAt = at;
+    }
+
+    private static String cut(String s, int max) {
+        return s == null || s.length() <= max ? s : s.substring(0, max);
     }
 
     public boolean succeeded() {
