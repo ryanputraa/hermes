@@ -1,8 +1,8 @@
 spring:
   application:
-    name: kurir
+    name: hermes
   datasource:
-    url: jdbc:h2:file:./data/kurir;AUTO_SERVER=TRUE
+    url: jdbc:h2:file:./data/hermes;AUTO_SERVER=TRUE
     username: sa
     password: ""
   jpa:
@@ -11,7 +11,7 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
-  # kurir reads raw request bodies itself, so nothing may parse them first.
+  # Hermes reads raw request bodies itself, so nothing may parse them first.
   servlet:
     multipart:
       enabled: false
@@ -37,14 +37,14 @@ server:
   # Finish answering senders before stopping. Live streams are closed first, so they don't hold this up.
   shutdown: graceful
 
-kurir:
+hermes:
   # Token for the admin API (Authorization: Bearer <token>). Leave empty and
-  # kurir makes one at startup and prints it to the log.
-  admin-token: ${KURIR_ADMIN_TOKEN:}
+  # Hermes makes one at startup and prints it to the log.
+  admin-token: ${HERMES_ADMIN_TOKEN:}
   # Bodies past this size are cut and the request is marked as truncated.
-  max-body-size: ${KURIR_MAX_BODY_SIZE:1MB}
+  max-body-size: ${HERMES_MAX_BODY_SIZE:1MB}
   # Captured requests older than this are deleted, whatever the inbox limit.
-  retention: ${KURIR_RETENTION:168h}
+  retention: ${HERMES_RETENTION:168h}
   forward:
     attempts: 3
     backoff: 2s
@@ -55,9 +55,9 @@ spring:
     activate:
       on-profile: postgres
   datasource:
-    url: ${KURIR_DB_URL:jdbc:postgresql://localhost:5432/kurir}
-    username: ${KURIR_DB_USER:kurir}
-    password: ${KURIR_DB_PASSWORD:kurir}
+    url: ${HERMES_DB_URL:jdbc:postgresql://localhost:5432/hermes}
+    username: ${HERMES_DB_USER:hermes}
+    password: ${HERMES_DB_PASSWORD:hermes}
   flyway:
     locations: classpath:db/migration-postgres
 ---
@@ -68,6 +68,6 @@ spring:
     activate:
       on-profile: demo
   datasource:
-    url: jdbc:h2:mem:kurir-demo;DB_CLOSE_DELAY=-1
-kurir:
-  admin-token: ${KURIR_ADMIN_TOKEN:demo}
+    url: jdbc:h2:mem:hermes-demo;DB_CLOSE_DELAY=-1
+hermes:
+  admin-token: ${HERMES_ADMIN_TOKEN:demo}

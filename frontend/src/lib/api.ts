@@ -1,6 +1,6 @@
 import type { Delivery, Inbox, InboxRequest, RequestDetail, RequestSummary } from './types'
 
-const TOKEN_KEY = 'kurir.token'
+const TOKEN_KEY = 'hermes.token'
 
 export class ApiError extends Error {
   constructor(

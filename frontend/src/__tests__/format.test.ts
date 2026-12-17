@@ -24,7 +24,7 @@ describe('format', () => {
   it('paths', () => {
     expect(pathWithQuery('', null)).toBe('/')
     expect(pathWithQuery('/a/b', 'x=1')).toBe('/a/b?x=1')
-    expect(inboxUrl('abc', 'https://kurir.example')).toBe('https://kurir.example/h/abc')
+    expect(inboxUrl('abc', 'https://hermes.example')).toBe('https://hermes.example/h/abc')
   })
 
   it('signature tones', () => {

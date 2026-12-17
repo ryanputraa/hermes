@@ -53,7 +53,7 @@ export function detail(id: number, extra: Partial<RequestDetail> = {}): RequestD
     headers: [
       { name: 'Content-Type', value: 'application/json' },
       { name: 'X-GitHub-Event', value: 'push' },
-      { name: 'Host', value: 'kurir.example' },
+      { name: 'Host', value: 'hermes.example' },
     ],
     contentType: 'application/json',
     body: { encoding: 'utf8', content: '{"ref":"refs/heads/main","size":3}' },

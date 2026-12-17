@@ -47,7 +47,7 @@ function on(key: string, handler: Handler) {
 }
 
 async function fakeFetch(input: string, init: RequestInit = {}) {
-  const url = new URL(input, 'http://kurir.test')
+  const url = new URL(input, 'http://hermes.test')
   const method = init.method ?? 'GET'
   calls.push({ method, path: url.pathname + url.search, body: init.body ? JSON.parse(String(init.body)) : undefined })
   const handler = handlers[`${method} ${url.pathname}`]
@@ -123,7 +123,7 @@ describe('views', () => {
       route('GET /api/inboxes', [])
       const { wrapper } = await start('/')
       await wrapper.findAll('button').find((b) => b.text().includes('Sign out'))!.trigger('click')
-      expect(sessionStorage.getItem('kurir.token')).toBeNull()
+      expect(sessionStorage.getItem('hermes.token')).toBeNull()
       expect(wrapper.find('#token').exists()).toBe(true)
     })
 

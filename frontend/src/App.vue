@@ -27,12 +27,12 @@ function signOut() {
   <a class="skip" href="#main">Skip to content</a>
   <header class="topbar">
     <div class="container bar">
-      <RouterLink to="/" class="brand" aria-label="kurir, all inboxes">
+      <RouterLink to="/" class="brand" aria-label="Hermes, all inboxes">
         <svg viewBox="0 0 32 32" aria-hidden="true">
           <rect width="32" height="32" rx="8" fill="#0b6e5f" />
           <path d="M7 11.5 16 17l9-5.5M7.5 10h17a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-17a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1Z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" />
         </svg>
-        <span>kurir</span>
+        <span>Hermes</span>
       </RouterLink>
       <span class="spacer" />
       <ThemeToggle />

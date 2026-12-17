@@ -202,7 +202,7 @@ async function deleteInbox() {
       <details class="card" :open="!!(errors.responseStatus || errors.responseContentType || errors.responseBody)">
         <summary><span class="legend">Reply to senders</span> <span class="muted small">{{ form.responseStatus }} {{ form.responseContentType }}</span></summary>
         <div class="stack reply">
-          <p class="hint">What kurir answers every sender with. Handy for testing how a sender deals with errors.</p>
+          <p class="hint">What Hermes answers every sender with. Handy for testing how a sender deals with errors.</p>
           <div class="reply-grid">
             <div class="field">
               <label for="responseStatus">Status</label>

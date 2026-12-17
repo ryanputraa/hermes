@@ -13,11 +13,11 @@ COPY --from=web /src/backend/src/main/resources/static src/main/resources/static
 RUN ./gradlew --no-daemon bootJar -x test
 
 FROM eclipse-temurin:21-jre
-RUN useradd --system --home /app kurir && mkdir -p /app/data && chown kurir /app/data
+RUN useradd --system --home /app hermes && mkdir -p /app/data && chown hermes /app/data
 WORKDIR /app
-COPY --from=jar /src/backend/build/libs/kurir-*.jar kurir.jar
-USER kurir
+COPY --from=jar /src/backend/build/libs/hermes-*.jar hermes.jar
+USER hermes
 # The default H2 database lives here (./data relative to /app).
 VOLUME /app/data
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "kurir.jar"]
+ENTRYPOINT ["java", "-jar", "hermes.jar"]

@@ -42,13 +42,13 @@ tasks.jar {
 tasks.withType<Test> {
     useJUnitPlatform()
     // Run the same tests against Postgres instead of in-memory H2:
-    //   ./gradlew test -PtestDbUrl=jdbc:postgresql://localhost:5432/kurir_test -PtestDbUser=kurir -PtestDbPassword=kurir
+    //   ./gradlew test -PtestDbUrl=jdbc:postgresql://localhost:5432/hermes_test -PtestDbUser=hermes -PtestDbPassword=hermes
     // The tests delete everything in that database, so point it at a throwaway one.
     providers.gradleProperty("testDbUrl").orNull?.let { url ->
         systemProperty("spring.profiles.active", "postgres")
         systemProperty("spring.datasource.url", url)
-        systemProperty("spring.datasource.username", providers.gradleProperty("testDbUser").getOrElse("kurir"))
-        systemProperty("spring.datasource.password", providers.gradleProperty("testDbPassword").getOrElse("kurir"))
+        systemProperty("spring.datasource.username", providers.gradleProperty("testDbUser").getOrElse("hermes"))
+        systemProperty("spring.datasource.password", providers.gradleProperty("testDbPassword").getOrElse("hermes"))
     }
     finalizedBy(tasks.jacocoTestReport)
 }

@@ -55,7 +55,7 @@ async function load() {
     inbox.value = i
     requests.value = page
     hasMore.value = page.length === PAGE
-    document.title = `${i.name} · kurir`
+    document.title = `${i.name} · Hermes`
     openNewestIfWide()
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) missing.value = true
@@ -145,7 +145,7 @@ function onRequestDeleted(id: number) {
 
 watch(() => props.id, load)
 onMounted(load)
-onBeforeUnmount(() => (document.title = 'kurir'))
+onBeforeUnmount(() => (document.title = 'Hermes'))
 
 const showList = computed(() => wide.value || props.requestId === null)
 const showDetail = computed(() => props.requestId !== null)

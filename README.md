@@ -1,15 +1,15 @@
-# kurir
+# Hermes
 
-A self-hosted webhook inbox and relay. Point GitHub, Stripe or any other sender at a kurir URL and watch each request
-arrive live, with its signature checked. kurir can also pass every request on to the app on your laptop, retry when
+A self-hosted webhook inbox and relay. Point GitHub, Stripe or any other sender at a Hermes URL and watch each request
+arrive live, with its signature checked. Hermes can also pass every request on to the app on your laptop, retry when
 that fails, and send any request again later.
 
 One jar, one port, no account anywhere.
 
-![An inbox in kurir: the live request list on the left, a GitHub push with a valid signature on the right](docs/inbox.png)
+![An inbox in Hermes: the live request list on the left, a GitHub push with a valid signature on the right](docs/inbox.png)
 
 ```
-sender ──POST──▶ https://kurir.example.com/h/github-dev/push ──▶ stored, signature checked, shown live
+sender ──POST──▶ https://hermes.example.com/h/github-dev/push ──▶ stored, signature checked, shown live
                                                               └─▶ forwarded to http://localhost:3000/webhooks/push
 ```
 
@@ -46,41 +46,41 @@ sender ──POST──▶ https://kurir.example.com/h/github-dev/push ──▶
 
 You need Java 21.
 
-Take `kurir-0.1.0.jar` from the [latest release](https://github.com/ryanputraa/kurir/releases), or build it yourself,
+Take `hermes-0.1.0.jar` from the [latest release](https://github.com/ryanputraa/hermes/releases), or build it yourself,
 which needs Node 22 as well:
 
 ```bash
-git clone https://github.com/ryanputraa/kurir.git && cd kurir
+git clone https://github.com/ryanputraa/hermes.git && cd hermes
 (cd frontend && npm ci && npm run build)    # builds the web UI into the backend's static folder
-(cd backend && ./gradlew bootJar)           # makes backend/build/libs/kurir-0.1.0.jar
+(cd backend && ./gradlew bootJar)           # makes backend/build/libs/hermes-0.1.0.jar
 ```
 
 Run it:
 
 ```bash
-KURIR_ADMIN_TOKEN=change-me java -jar kurir-0.1.0.jar
+HERMES_ADMIN_TOKEN=change-me java -jar hermes-0.1.0.jar
 ```
 
-Open <http://localhost:8080> and sign in with the token. Without `KURIR_ADMIN_TOKEN`, kurir makes a new token at every
+Open <http://localhost:8080> and sign in with the token. Without `HERMES_ADMIN_TOKEN`, Hermes makes a new token at every
 start and prints it in the log:
 
 ```
-WARN ... AdminToken : No kurir.admin-token set. Generated one for this run: 737e0ced1358e5e9...
+WARN ... AdminToken : No hermes.admin-token set. Generated one for this run: 737e0ced1358e5e9...
 ```
 
-Data goes to `./data/kurir.mv.db` (H2), in the folder you start kurir from.
+Data goes to `./data/hermes.mv.db` (H2), in the folder you start Hermes from.
 
-Just want to look around? `java -jar kurir-0.1.0.jar --spring.profiles.active=demo` starts with four sample inboxes and
+Just want to look around? `java -jar hermes-0.1.0.jar --spring.profiles.active=demo` starts with four sample inboxes and
 a dozen requests in an in-memory database. The token is `demo`.
 
 ### With Docker
 
 ```bash
-docker build -t kurir .
-docker run -p 8080:8080 -e KURIR_ADMIN_TOKEN=change-me -v kurir-data:/app/data kurir
+docker build -t hermes .
+docker run -p 8080:8080 -e HERMES_ADMIN_TOKEN=change-me -v hermes-data:/app/data hermes
 ```
 
-Each release also publishes `ghcr.io/ryanputraa/kurir:<version>` and `:latest`.
+Each release also publishes `ghcr.io/ryanputraa/hermes:<version>` and `:latest`.
 
 ## Send a test webhook
 
@@ -111,14 +111,14 @@ curl -i 'http://localhost:8080/h/github-dev/push?ref=main' \
 
 ```
 HTTP/1.1 200
-X-Kurir-Request-Id: 1
+X-Hermes-Request-Id: 1
 Content-Type: application/json
 
 {"ok":true}
 ```
 
 It shows up in the UI at once, marked *Valid*. Your app on port 3000 gets `POST /webhooks/push?ref=main` with the same
-headers and body, plus `X-Kurir-Request-Id` and `X-Kurir-Hops`. From the command line:
+headers and body, plus `X-Hermes-Request-Id` and `X-Hermes-Hops`. From the command line:
 
 ```bash
 curl -s "$API/inboxes/1/requests" -H "Authorization: Bearer $TOKEN"   # newest first
@@ -132,10 +132,10 @@ Pick the sender in the inbox settings and paste its secret. The secret is stored
 leave the field empty when editing to keep it.
 
 **GitHub.** In the repository's or app's webhook settings, set the payload URL to the inbox URL, the content type to
-`application/json`, and a secret. kurir checks `X-Hub-Signature-256`.
+`application/json`, and a secret. Hermes checks `X-Hub-Signature-256`.
 
 **Stripe.** Add a webhook endpoint in the Stripe dashboard with the inbox URL, and use its signing secret, `whsec_...`.
-kurir checks `Stripe-Signature` and refuses timestamps more than five minutes off, as Stripe's own libraries do. To
+Hermes checks `Stripe-Signature` and refuses timestamps more than five minutes off, as Stripe's own libraries do. To
 try it by hand:
 
 ```bash
@@ -147,7 +147,7 @@ SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac whsec_test_123 |
 curl -s http://localhost:8080/h/stripe-dev -H "Stripe-Signature: t=$TS,v1=$SIG" -d "$BODY"
 ```
 
-**Standard Webhooks** (Svix, Resend, Clerk and others). Use the `whsec_...` secret the sender gives you. kurir checks
+**Standard Webhooks** (Svix, Resend, Clerk and others). Use the `whsec_...` secret the sender gives you. Hermes checks
 `webhook-id`, `webhook-timestamp` and `webhook-signature`, with the same five-minute window. By hand:
 
 ```bash
@@ -163,7 +163,7 @@ curl -s http://localhost:8080/h/resend-dev -H "webhook-id: $ID" -H "webhook-time
 ```
 
 **Any other HMAC-SHA256 sender**, such as Shopify (`X-Shopify-Hmac-Sha256`) or your own services. Name the header that
-carries the signature. kurir takes the HMAC-SHA256 of the raw body as hex, base64 or base64url, with or without a
+carries the signature. Hermes takes the HMAC-SHA256 of the raw body as hex, base64 or base64url, with or without a
 `sha256=` prefix:
 
 ```bash
@@ -182,15 +182,15 @@ Set *Forward to* on an inbox and tick *Forward each request as it arrives*. What
 the target: `/h/github-dev/push?ref=main` goes to `http://localhost:3000/webhooks/push?ref=main`. Method, headers and
 body are passed on as they arrived, except hop-by-hop headers such as `Host` and `Connection`.
 
-- Each try has one deadline (`kurir.forward.timeout`) for connecting, sending and reading the answer. Only the first
+- Each try has one deadline (`hermes.forward.timeout`) for connecting, sending and reading the answer. Only the first
   8 KB of the answer is read.
-- Network errors, 408, 429 and 5xx are retried, `kurir.forward.attempts` tries in all, waiting `kurir.forward.backoff`
+- Network errors, 408, 429 and 5xx are retried, `hermes.forward.attempts` tries in all, waiting `hermes.forward.backoff`
   and doubling. Other answers, such as a 400 or 401, are final.
 - The request list shows where each forward stands: *Sending*, *Retrying (n)*, the status code, or *No answer*.
-- A request whose body was cut at `kurir.max-body-size` is not forwarded, since the target would get something else.
-- kurir adds `X-Kurir-Hops` and stops at five, so two inboxes forwarding to each other can't loop forever.
+- A request whose body was cut at `hermes.max-body-size` is not forwarded, since the target would get something else.
+- Hermes adds `X-Hermes-Hops` and stops at five, so two inboxes forwarding to each other can't loop forever.
 
-kurir has to be able to reach your app: run it on your laptop next to the app, or on a server that reaches it through
+Hermes has to be able to reach your app: run it on your laptop next to the app, or on a server that reaches it through
 a tunnel or a private network.
 
 ## Replay
@@ -209,27 +209,27 @@ Each call answers with the delivery it made, and every replay is added to the re
 
 ## Configuration
 
-Set these as properties (`--kurir.retention=24h`) or environment variables (`KURIR_RETENTION=24h`).
+Set these as properties (`--hermes.retention=24h`) or environment variables (`HERMES_RETENTION=24h`).
 
 | Property | Environment | Default | What it does |
 |---|---|---|---|
-| `kurir.admin-token` | `KURIR_ADMIN_TOKEN` | made at startup | Token for the UI and API |
-| `kurir.max-body-size` | `KURIR_MAX_BODY_SIZE` | `1MB` | Bodies past this are cut and marked; at most `16MB` |
-| `kurir.retention` | `KURIR_RETENTION` | `168h` | Requests older than this are deleted (checked every 10 minutes) |
-| `kurir.forward.attempts` | `KURIR_FORWARD_ATTEMPTS` | `3` | Tries per forward, 1 to 20 |
-| `kurir.forward.backoff` | `KURIR_FORWARD_BACKOFF` | `2s` | Wait before the second try, doubling after |
-| `kurir.forward.timeout` | `KURIR_FORWARD_TIMEOUT` | `10s` | Deadline for one whole try |
+| `hermes.admin-token` | `HERMES_ADMIN_TOKEN` | made at startup | Token for the UI and API |
+| `hermes.max-body-size` | `HERMES_MAX_BODY_SIZE` | `1MB` | Bodies past this are cut and marked; at most `16MB` |
+| `hermes.retention` | `HERMES_RETENTION` | `168h` | Requests older than this are deleted (checked every 10 minutes) |
+| `hermes.forward.attempts` | `HERMES_FORWARD_ATTEMPTS` | `3` | Tries per forward, 1 to 20 |
+| `hermes.forward.backoff` | `HERMES_FORWARD_BACKOFF` | `2s` | Wait before the second try, doubling after |
+| `hermes.forward.timeout` | `HERMES_FORWARD_TIMEOUT` | `10s` | Deadline for one whole try |
 | `server.port` | `SERVER_PORT` | `8080` | |
 | `spring.profiles.active` | `SPRING_PROFILES_ACTIVE` | | `postgres` or `demo` |
 
-Settings that can't work, such as zero attempts or a 100 MB body limit, stop kurir at startup with a message saying
+Settings that can't work, such as zero attempts or a 100 MB body limit, stop Hermes at startup with a message saying
 which one.
 
-**Postgres.** Start with `SPRING_PROFILES_ACTIVE=postgres` and set `KURIR_DB_URL`
-(default `jdbc:postgresql://localhost:5432/kurir`), `KURIR_DB_USER` and `KURIR_DB_PASSWORD` (both default to `kurir`).
-The schema is created on first start.
+**Postgres.** Start with `SPRING_PROFILES_ACTIVE=postgres` and set `HERMES_DB_URL`
+(default `jdbc:postgresql://localhost:5432/hermes`), `HERMES_DB_USER` and `HERMES_DB_PASSWORD` (both default to
+`hermes`). The schema is created on first start.
 
-**Behind a reverse proxy**, set `SERVER_FORWARD_HEADERS_STRATEGY=native` so kurir records the sender's real address,
+**Behind a reverse proxy**, set `SERVER_FORWARD_HEADERS_STRATEGY=native` so Hermes records the sender's real address,
 and turn off response buffering for `/api/inboxes/*/stream` (in nginx, `proxy_buffering off`) so the live feed isn't
 held back.
 
@@ -240,7 +240,7 @@ can't set headers on an `EventSource`; no other endpoint does.
 
 | Method | Path | What it does |
 |---|---|---|
-| any | `/h/{slug}/**` | Capture a request (public). Answers with the inbox's reply and `X-Kurir-Request-Id` |
+| any | `/h/{slug}/**` | Capture a request (public). Answers with the inbox's reply and `X-Hermes-Request-Id` |
 | GET | `/api/auth` | `{"ok":true}` if the token is right |
 | GET, POST | `/api/inboxes` | List or create inboxes |
 | GET, PUT, DELETE | `/api/inboxes/{id}` | Read, change or delete an inbox |
@@ -272,33 +272,33 @@ Capture answers that aren't the inbox's reply: `404` for an unknown slug, `414` 
 
 - Anyone with an inbox URL can send to it. Generated slugs are 12 random characters; choose your own only when you
   don't mind it being guessed. Use signature checks to tell real senders from others.
-- The admin token opens everything. Use a long random one, and put kurir behind HTTPS when it's on the internet,
+- The admin token opens everything. Use a long random one, and put Hermes behind HTTPS when it's on the internet,
   since the token and webhook contents travel with every request. The UI keeps the token in the browser tab's session
   storage, which is cleared when the tab closes.
 - Forward and replay targets can be any http or https URL, including ones on your private network. That is on purpose
-  (it's how kurir reaches `localhost:3000`), so treat the admin token like shell access to wherever kurir runs.
+  (it's how Hermes reaches `localhost:3000`), so treat the admin token like shell access to wherever Hermes runs.
 - Signatures are compared in constant time. Captured bodies are never rendered as HTML: the UI shows them as text, and
   `/raw` serves them as downloads with `nosniff`. The UI and API send a strict Content-Security-Policy and refuse to be
   framed.
-- Secrets are stored in the database as given, so that kurir can check signatures. Protect the database like any
+- Secrets are stored in the database as given, so that Hermes can check signatures. Protect the database like any
   other store of secrets.
 
 ## FAQ and limitations
 
-**Does kurir give me a public URL?** No. Run it somewhere senders can reach, or put a tunnel in front of it.
+**Does Hermes give me a public URL?** No. Run it somewhere senders can reach, or put a tunnel in front of it.
 
-**What happens to retries when kurir stops?** Forwards waiting for a retry are given up on shutdown: retries live in
-memory, not in a queue. Requests themselves are always stored before kurir answers the sender, so you can replay them.
+**What happens to retries when Hermes stops?** Forwards waiting for a retry are given up on shutdown: retries live in
+memory, not in a queue. Requests themselves are always stored before Hermes answers the sender, so you can replay them.
 
-**How big can a body be?** Up to `kurir.max-body-size`, at most 16 MB. Beyond that the start is kept and the request is
+**How big can a body be?** Up to `hermes.max-body-size`, at most 16 MB. Beyond that the start is kept and the request is
 marked as cut; it can't be forwarded or replayed, and its signature can't be checked.
 
 **Is there more than one user?** No. There is one admin token, and anyone who has it sees every inbox.
 
-**Can I run several instances against one database?** kurir is built to run as one instance. The live feed and retries
+**Can I run several instances against one database?** Hermes is built to run as one instance. The live feed and retries
 live in each instance's memory, so a browser would only see requests that arrived at the instance it is connected to.
 
-**How does it compare?** Like [webhook.site](https://webhook.site) and [smee.io](https://smee.io), kurir shows you
+**How does it compare?** Like [webhook.site](https://webhook.site) and [smee.io](https://smee.io), Hermes shows you
 what senders send, and like [Hookdeck](https://hookdeck.com) it relays with retries; unlike them, it is one small jar
 you run yourself, so webhook contents and secrets stay on your machines, without their hosting, scale or team
 features.
@@ -315,7 +315,7 @@ For working on the UI, run `./gradlew bootRun` in `backend` and `npm run dev` in
 `/h` to port 8080. To run the backend tests against Postgres:
 
 ```bash
-./gradlew test -PtestDbUrl=jdbc:postgresql://localhost:5432/kurir_test -PtestDbUser=kurir -PtestDbPassword=kurir
+./gradlew test -PtestDbUrl=jdbc:postgresql://localhost:5432/hermes_test -PtestDbUser=hermes -PtestDbPassword=hermes
 ```
 
 To release, bump `version` in `backend/build.gradle.kts`, add a section to `CHANGELOG.md`, and push a tag such as

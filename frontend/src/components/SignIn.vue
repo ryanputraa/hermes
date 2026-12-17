@@ -41,7 +41,7 @@ async function submit() {
       <div class="stack intro">
         <h1>Sign in</h1>
         <p class="muted">
-          Use the admin token kurir was started with (<code>KURIR_ADMIN_TOKEN</code>). If none was set, kurir made one
+          Use the admin token Hermes was started with (<code>HERMES_ADMIN_TOKEN</code>). If none was set, Hermes made one
           and printed it in its log at startup.
         </p>
       </div>

@@ -57,7 +57,7 @@ onMounted(load)
       <Icon name="inbox" class="empty-icon" />
       <h2>No inboxes yet</h2>
       <p class="muted">
-        An inbox is a URL you hand to GitHub, Stripe or anything else that sends webhooks. kurir keeps every request
+        An inbox is a URL you hand to GitHub, Stripe or anything else that sends webhooks. Hermes keeps every request
         that arrives, checks its signature and can pass it on to your app.
       </p>
       <div><RouterLink class="btn primary" to="/new"><Icon name="plus" />Make your first inbox</RouterLink></div>

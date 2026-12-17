@@ -53,8 +53,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "backend/build/libs/kurir-$VERSION.jar" \
-            --title "kurir $VERSION" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" "backend/build/libs/hermes-$VERSION.jar" \
+            --title "Hermes $VERSION" --notes-file notes.md
 
   image:
     runs-on: ubuntu-latest

@@ -11,9 +11,9 @@ describe('copy as curl', () => {
   })
 
   it('builds a command with headers and a text body', () => {
-    const cmd = toCurl(detail(1), 'https://kurir.example/h/github-app/push?ref=main')
+    const cmd = toCurl(detail(1), 'https://hermes.example/h/github-app/push?ref=main')
     expect(cmd).toBe(
-      "curl -X POST 'https://kurir.example/h/github-app/push?ref=main' -H 'Content-Type: application/json' " +
+      "curl -X POST 'https://hermes.example/h/github-app/push?ref=main' -H 'Content-Type: application/json' " +
         "-H 'X-GitHub-Event: push' --data-binary '{\"ref\":\"refs/heads/main\",\"size\":3}'",
     )
     // Host is curl's job.

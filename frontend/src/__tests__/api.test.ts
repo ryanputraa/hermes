@@ -17,7 +17,7 @@ describe('api', () => {
 
   it('keeps the token in session storage only', () => {
     setToken('s3cret')
-    expect(sessionStorage.getItem('kurir.token')).toBe('s3cret')
+    expect(sessionStorage.getItem('hermes.token')).toBe('s3cret')
     expect(localStorage.length).toBe(0)
     setToken(null)
     expect(getToken()).toBeNull()

@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 
 export type Theme = 'system' | 'light' | 'dark'
-const KEY = 'kurir.theme'
+const KEY = 'hermes.theme'
 
 function stored(): Theme {
   const t = localStorage.getItem(KEY)
