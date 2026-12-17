@@ -116,7 +116,8 @@ const { state: liveState } = useLiveFeed(streamUrl, {
   },
   onUpdate(r) {
     if (r.inboxId !== props.id) return
-    requests.value = mergeRequests(requests.value, [r])
+    // Only refresh what's listed: an older request added out of turn would make "older" skip the ones between.
+    if (requests.value.some((x) => x.id === r.id)) requests.value = mergeRequests(requests.value, [r])
     if (r.id === props.requestId) version.value++
   },
   onDeleted() {

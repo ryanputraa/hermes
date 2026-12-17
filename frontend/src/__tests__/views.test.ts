@@ -322,6 +322,21 @@ describe('views', () => {
       expect(calls.some((c) => c.path === '/api/inboxes/3/requests?limit=50&before=51')).toBe(true)
       expect(wrapper.findAll('.list li')).toHaveLength(51)
     })
+    it('leaves a live update for a request it has not loaded out of the list', async () => {
+      const page = Array.from({ length: 50 }, (_, i) => summary(100 - i))
+      route('GET /api/inboxes/3', inbox)
+      on('GET /api/inboxes/3/requests', (_init, url) => respond(200, url.searchParams.get('before') ? [summary(50)] : page))
+      route('GET /api/requests/100', detail(100))
+      const { wrapper } = await start('/i/3/100')
+      // An older request, below the loaded page, has been forwarded again.
+      FakeSource.all[0]!.emit('update', summary(20, { forward: { state: 'ok', kind: 'REPLAY', tries: 1, statusCode: 200, error: null } }))
+      await flushPromises()
+      expect(wrapper.findAll('.list li')).toHaveLength(50)
+      await wrapper.findAll('button').find((b) => b.text().includes('older'))!.trigger('click')
+      await flushPromises()
+      // Older requests still load from the bottom of the page, not from the updated one.
+      expect(calls.some((c) => c.path === '/api/inboxes/3/requests?limit=50&before=51')).toBe(true)
+    })
   })
 
   describe('request detail', () => {

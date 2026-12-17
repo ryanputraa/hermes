@@ -18,6 +18,9 @@ All notable changes to Hermes are listed here. The format follows
 - A forward or replay to a URL longer than 4,096 characters (a long query string, say) is now logged. The database
   refused the try's record, so the delivery log stayed empty, retries stopped after the first try, and a request
   that wasn't forwarded (a loop or a cut body) got a 500 instead of the inbox's reply.
+- The request list no longer skips requests when *Load older* is used after a live update for a request further
+  down than the page shown, such as a re-forward of an old request opened from a link. The update put that request
+  into the list out of turn, and older requests then loaded from below it.
 
 ## [0.1.0] - 2026-12-16
 
