@@ -1,5 +1,5 @@
 # Build the Vue app into the backend's static folder, then build one jar that serves both.
-FROM node:22-alpine AS web
+FROM node:22-bookworm-slim AS web
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
