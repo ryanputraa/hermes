@@ -98,7 +98,15 @@ const { state: liveState } = useLiveFeed(streamUrl, {
     // Picks up whatever arrived while the stream was down.
     try {
       const page = await api.requests(props.id, undefined, PAGE)
-      requests.value = mergeRequests(requests.value, page)
+      const oldest = page[page.length - 1]
+      if (page.length === PAGE && oldest && oldest.id > (requests.value[0]?.id ?? 0)) {
+        // A whole page or more came in meanwhile. Merging would leave a hole between it and the old list that
+        // "older" never fills, so start over from the newest.
+        requests.value = page
+        hasMore.value = true
+      } else {
+        requests.value = mergeRequests(requests.value, page)
+      }
       if (inbox.value) requests.value = keepNewest(requests.value, inbox.value.maxRequests)
     } catch {
       // The stream itself works; the next event will try again.

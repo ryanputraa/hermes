@@ -21,6 +21,8 @@ All notable changes to Hermes are listed here. The format follows
 - The request list no longer skips requests when *Load older* is used after a live update for a request further
   down than the page shown, such as a re-forward of an old request opened from a link. The update put that request
   into the list out of turn, and older requests then loaded from below it.
+- When the live feed reconnects after more than a page of requests arrived, the request list starts over from the
+  newest instead of putting that page above the old list with the requests in between missing.
 
 ## [0.1.0] - 2026-12-16
 

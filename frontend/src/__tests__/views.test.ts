@@ -337,6 +337,31 @@ describe('views', () => {
       // Older requests still load from the bottom of the page, not from the updated one.
       expect(calls.some((c) => c.path === '/api/inboxes/3/requests?limit=50&before=51')).toBe(true)
     })
+    it('starts the list over when more than a page arrived while the stream was down', async () => {
+      let newest = 100
+      route('GET /api/inboxes/3', inbox)
+      on('GET /api/inboxes/3/requests', (_init, url) => {
+        const before = Number(url.searchParams.get('before') ?? newest + 1)
+        return respond(200, Array.from({ length: 50 }, (_, i) => summary(before - 1 - i)))
+      })
+      route('GET /api/requests/100', detail(100))
+      const { wrapper } = await start('/i/3/100')
+      const source = FakeSource.all[0]!
+      source.emit('ready')
+      await flushPromises()
+      expect(wrapper.findAll('.list li')).toHaveLength(50)
+
+      // Requests 101 to 200 came in while the connection was down.
+      newest = 200
+      source.emit('ready')
+      await flushPromises()
+      const items = wrapper.findAll('.list li')
+      expect(items).toHaveLength(50)
+      expect(items[0]!.text()).toContain('#200')
+      await wrapper.findAll('button').find((b) => b.text().includes('older'))!.trigger('click')
+      await flushPromises()
+      expect(calls.some((c) => c.path === '/api/inboxes/3/requests?limit=50&before=151')).toBe(true)
+    })
   })
 
   describe('request detail', () => {
