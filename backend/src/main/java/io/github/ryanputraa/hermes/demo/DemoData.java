@@ -266,7 +266,7 @@ public class DemoData implements ApplicationRunner {
 
         save(inbox, "GET", "/health", "probe=uptime", List.of(
                         new Header("Host", "hermes.example.com"),
-                        new Header("User-Agent", "pantau/0.1"),
+                        new Header("User-Agent", "vigil/0.1"),
                         new Header("Accept", "*/*")),
                 null, new byte[0], "198.51.100.12", now.minus(Duration.ofMinutes(3)));
     }
